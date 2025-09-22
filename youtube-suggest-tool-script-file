@@ -1,0 +1,171 @@
+// Compiled YouTube Keyword Explorer Application
+'use strict';
+
+// --- React & ReactDOM CDN Mocks ---
+// This part ensures the code can find React and ReactDOM, which will be loaded via CDN in the final HTML.
+const React = window.React;
+const ReactDOM = window.ReactDOM;
+
+// ========= SERVICE: youtubeService.ts =========
+async function fetchYouTubeSuggestions(query) {
+    if (!query) return [];
+    const targetUrl = `http://suggestqueries.google.com/complete/search?client=youtube&ds=yt&q=${encodeURIComponent(query)}`;
+    const proxyBaseUrl = 'https://youtube-suggestion.vutronghta.workers.dev/';
+    const proxyUrl = `${proxyBaseUrl}?url=${encodeURIComponent(targetUrl)}`;
+    try {
+        const response = await fetch(proxyUrl);
+        if (!response.ok) {
+            if (response.status >= 400 && response.status < 500) {
+                throw new Error(`Your CORS proxy returned an error (Status: ${response.status}). Please check if your Worker URL is correct and deployed.`);
+            }
+            throw new Error(`Network response was not ok. Status: ${response.status}`);
+        }
+        const text = await response.text();
+        const jsonpData = text.substring(text.indexOf('(') + 1, text.lastIndexOf(')'));
+        const data = JSON.parse(jsonpData);
+        if (data && Array.isArray(data[1])) {
+            return data[1].map((item) => item[0]);
+        }
+        return [];
+    } catch (error) {
+        console.error("Failed to fetch YouTube suggestions:", error);
+        throw new Error(error instanceof Error ? error.message : "An unknown error occurred while fetching suggestions.");
+    }
+}
+
+// ========= ICONS: components/Icons.tsx =========
+const YouTubeIcon = (props) => React.createElement("svg", { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 28.79 20.14", ...props },
+    React.createElement("path", { fill: "#FF0000", d: "M28.22,3.15A3.6,3.6,0,0,0,25.68.59C23.44,0,14.4,0,14.4,0S5.35,0,3.11.59A3.6,3.6,0,0,0,.58,3.15,37.6,37.6,0,0,0,0,10.07a37.6,37.6,0,0,0,.58,6.92,3.6,3.6,0,0,0,2.54,2.56C5.35,20.14,14.4,20.14,14.4,20.14s9.05,0,11.29-.59a3.6,3.6,0,0,0,2.54-2.56A37.6,37.6,0,0,0,28.79,10.07a37.6,37.6,0,0,0-.57-6.92Z" }),
+    React.createElement("polygon", { fill: "#FFFFFF", points: "11.49 14.4 18.96 10.07 11.49 5.77 11.49 14.4" })
+);
+const SearchIcon = (props) => React.createElement("svg", { xmlns: "http://www.w3.org/2000/svg", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", ...props },
+    React.createElement("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2, d: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" })
+);
+const DownloadIcon = (props) => React.createElement("svg", { xmlns: "http://www.w3.org/2000/svg", fill: "none", viewBox: "0 0 24 24", strokeWidth: 1.5, stroke: "currentColor", ...props },
+    React.createElement("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" })
+);
+
+// ========= COMPONENT: LoadingSpinner.tsx =========
+const LoadingSpinner = () => React.createElement("svg", { className: "animate-spin h-8 w-8 text-red-500", xmlns: "http://www.w3.org/2000/svg", fill: "none", viewBox: "0 0 24 24" },
+    React.createElement("circle", { className: "opacity-25", cx: "12", cy: "12", r: "10", stroke: "currentColor", strokeWidth: "4" }),
+    React.createElement("path", { className: "opacity-75", fill: "currentColor", d: "M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" })
+);
+
+// ========= COMPONENT: Header.tsx =========
+const Header = () => React.createElement("header", { className: "bg-gray-800/50 backdrop-blur-sm border-b border-gray-700 sticky top-0 z-10" },
+    React.createElement("div", { className: "container mx-auto px-4 md:px-6 py-4 flex items-center gap-4" },
+        React.createElement(YouTubeIcon, { className: "h-8 w-8 text-red-600" }),
+        React.createElement("h1", { className: "text-2xl font-bold text-white tracking-tight" }, "YouTube Keyword Explorer")
+    )
+);
+
+// ========= COMPONENT: SearchBar.tsx =========
+const SearchBar = ({ searchTerm, setSearchTerm, onSearch, isLoading }) => {
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        onSearch(searchTerm);
+    };
+    return React.createElement("div", { className: "max-w-2xl mx-auto" },
+        React.createElement("form", { onSubmit: handleSubmit, className: "flex gap-2 items-center" },
+            React.createElement("div", { className: "relative flex-grow" },
+                React.createElement(SearchIcon, { className: "absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" }),
+                React.createElement("input", { type: "text", value: searchTerm, onChange: (e) => setSearchTerm(e.target.value), placeholder: "Enter a keyword like 'React tutorials'...", className: "w-full bg-gray-800 border border-gray-600 rounded-full py-3 pl-10 pr-4 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 transition duration-200", disabled: isLoading })
+            ),
+            React.createElement("button", { type: "submit", disabled: isLoading || !searchTerm, className: "bg-red-600 text-white font-bold py-3 px-6 rounded-full hover:bg-red-700 disabled:bg-red-800 disabled:cursor-not-allowed disabled:text-gray-400 transition duration-200 flex items-center justify-center" }, isLoading ? 'Searching...' : 'Search')
+        )
+    );
+};
+
+// ========= COMPONENT: SuggestionList.tsx =========
+const SuggestionList = ({ suggestions, isLoading, searchTerm }) => {
+    const handleExport = () => {
+        if (suggestions.length === 0 || !searchTerm) return;
+        const header = "Keyword Suggestions\n";
+        const csvContent = suggestions.join('\n');
+        const fullCsv = header + csvContent;
+        const blob = new Blob(['\uFEFF' + fullCsv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        const fileName = `${searchTerm.replace(/\s+/g, '_')}_suggestions.csv`;
+        link.setAttribute('href', url);
+        link.setAttribute('download', fileName);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    return React.createElement("div", { className: "bg-gray-800/60 border border-gray-700 rounded-xl p-6 shadow-lg" },
+        React.createElement("div", { className: "flex justify-between items-center mb-4" },
+            React.createElement("h2", { className: "text-xl font-semibold text-gray-200" }, `YouTube Suggestions (${suggestions.length})`),
+            suggestions.length > 0 && !isLoading && React.createElement("button", { onClick: handleExport, className: "flex items-center gap-2 bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 disabled:bg-gray-500 transition duration-200 text-sm", "aria-label": "Export suggestions to CSV" },
+                React.createElement(DownloadIcon, { className: "h-4 w-4" }), "Export CSV"
+            )
+        ),
+        isLoading ? React.createElement("div", { className: "flex justify-center items-center h-64" }, React.createElement(LoadingSpinner, null)) :
+        React.createElement("div", { className: "space-y-2 max-h-[60vh] overflow-y-auto pr-2" },
+            suggestions.length > 0 ?
+            suggestions.map((suggestion, index) => React.createElement("div", { key: index, className: "flex items-center gap-3 p-3 bg-gray-700/50 rounded-lg hover:bg-gray-700 transition-colors duration-200" },
+                React.createElement(SearchIcon, { className: "h-4 w-4 text-gray-400 flex-shrink-0" }),
+                React.createElement("span", { className: "text-gray-300" }, suggestion)
+            )) :
+            React.createElement("div", { className: "text-center py-10 text-gray-500" },
+                React.createElement("p", null, "Enter a keyword and click Search to see suggestions.")
+            )
+        )
+    );
+};
+
+// ========= MAIN APP COMPONENT: App.tsx =========
+const App = () => {
+    const { useState, useCallback } = React;
+    const [searchTerm, setSearchTerm] = useState('');
+    const [suggestions, setSuggestions] = useState([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState(null);
+
+    const handleSearch = useCallback(async (query) => {
+        if (!query) return;
+        setError(null);
+        setSuggestions([]);
+        setIsLoading(true);
+        try {
+            const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('');
+            const searchQueries = [query, ...alphabet.map(char => `${query} ${char}`)];
+            const suggestionPromises = searchQueries.map(fetchYouTubeSuggestions);
+            const suggestionArrays = await Promise.all(suggestionPromises);
+            const uniqueSuggestions = new Set(suggestionArrays.flat());
+            const sortedSuggestions = Array.from(uniqueSuggestions, item => String(item)).sort();
+            setSuggestions(sortedSuggestions);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'An unknown error occurred.');
+            setSuggestions([]);
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    return React.createElement("div", { className: "min-h-screen bg-gray-900 text-gray-100 font-sans" },
+        React.createElement(Header, null),
+        React.createElement("main", { className: "container mx-auto p-4 md:p-6" },
+            React.createElement(SearchBar, { searchTerm: searchTerm, setSearchTerm: setSearchTerm, onSearch: handleSearch, isLoading: isLoading }),
+            error && React.createElement("div", { className: "mt-6 bg-red-900 border border-red-700 text-red-200 px-4 py-3 rounded-lg text-center max-w-4xl mx-auto" },
+                React.createElement("p", null, React.createElement("strong", null, "Error: "), error)
+            ),
+            React.createElement("div", { className: "mt-8 max-w-4xl mx-auto" },
+                React.createElement(SuggestionList, { suggestions: suggestions, isLoading: isLoading, searchTerm: searchTerm })
+            )
+        ),
+        React.createElement("footer", { className: "text-center p-4 text-gray-500 text-sm" },
+            React.createElement("p", null, "Powered by YouTube Suggestions")
+        )
+    );
+};
+
+// ========= RENDER THE APP: index.tsx =========
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+    throw new Error("Could not find root element to mount to");
+}
+const root = ReactDOM.createRoot(rootElement);
+root.render(React.createElement(React.StrictMode, null, React.createElement(App, null)));
