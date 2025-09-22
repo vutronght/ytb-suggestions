@@ -1,0 +1,5 @@
+{
+  "name": "YouTube Keyword Explorer",
+  "description": "A tool to research YouTube keyword suggestions. Enter a seed keyword to get an extensive list of search predictions from YouTube by automatically querying for variations (keyword a, keyword b, etc.). Results can be exported to a CSV file.",
+  "requestFramePermissions": []
+}
